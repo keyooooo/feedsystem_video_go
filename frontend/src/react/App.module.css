@@ -719,15 +719,8 @@ button.notificationRow:hover {
   grid-row: 3;
   grid-column: 1 / -1;
   z-index: 2;
-  background: rgb(16 17 20 / 90%);
+  background: linear-gradient(transparent, rgb(11 13 18 / 35%));
   padding: 0 12px;
-  opacity: 0;
-  pointer-events: none;
-}
-.homeStage[data-controls-visible="true"] .playerControls,
-.playerControls:is(:hover, :active, :has(:focus-visible)) {
-  opacity: 1;
-  pointer-events: auto;
 }
 .playerControls .seek {
   display: block;
@@ -767,6 +760,7 @@ button.notificationRow:hover {
   color: var(--shell-text);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 3px #000b;
 }
 .playerToolbar span {
   flex: 1;
@@ -776,6 +770,9 @@ button.notificationRow:hover {
   border: 0;
   min-width: 44px;
   padding: 0 8px;
+}
+.playerToolbar button svg {
+  filter: drop-shadow(0 1px 2px #000a);
 }
 .liked {
   color: var(--liked);

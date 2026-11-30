@@ -261,8 +261,12 @@ function Player({
 }) {
   const ref = useRef<HTMLVideoElement>(null);
   const stage = useRef<HTMLDivElement>(null);
-  const clickToPlay = import.meta.env.MODE === "demo";
-  const [blocked, setBlocked] = useState(clickToPlay);
+  const progress = useRef<HTMLInputElement>(null);
+  const pendingSeek = useRef<number>(undefined);
+  const displayedSecond = useRef(0);
+  const [blocked, setBlocked] = useState(false);
+  const [controlsVisible, setControlsVisible] = useState(false);
+  const controlsTimeout = useRef<number>(undefined);
   const [playing, setPlaying] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [shape, setShape] = useState<"unknown" | "wide" | "square" | "tall">(
@@ -273,8 +277,37 @@ function Player({
   const seekSigned = useRef<((time: number) => boolean) | undefined>(undefined);
   const [duration, setDuration] = useState(0);
   const [position, setPosition] = useState(0);
+  const updateProgress = useCallback((time: number) => {
+    const input = progress.current;
+    if (input) {
+      input.valueAsNumber = time;
+      input.style.setProperty(
+        "--playback-progress",
+        `${(input.valueAsNumber / Number(input.max)) * 100}%`,
+      );
+    }
+    const second = Math.floor(time);
+    if (second !== displayedSecond.current) {
+      displayedSecond.current = second;
+      setPosition(second);
+    }
+  }, []);
+  const syncProgress = useCallback(() => {
+    if (ref.current && pendingSeek.current === undefined) {
+      updateProgress(ref.current.currentTime);
+    }
+  }, [updateProgress]);
+  useLayoutEffect(syncProgress, [duration, active, syncProgress]);
+  useEffect(() => {
+    if (!active || !playing) return;
+    let animationFrame = requestAnimationFrame(tick);
+    function tick() {
+      syncProgress();
+      animationFrame = requestAnimationFrame(tick);
+    }
+    return () => cancelAnimationFrame(animationFrame);
+  }, [active, playing, syncProgress]);
   const source = mediaPath(item.play_url);
-  const poster = mediaPath(item.cover_url);
   const immersive = !!presentation;
   const signed =
     !!source && /^\/api\/media\/assets\/[a-f0-9]{32}$/.test(source);
@@ -284,7 +317,6 @@ function Player({
     let lastRequest = Date.now();
     let refreshed = false;
     let lastTime = 0;
-    let pendingTime: number | undefined;
     let live = true;
     let resolving = false;
     const controller = new AbortController();
@@ -293,14 +325,14 @@ function Player({
       import.meta.env.VITE_OSS_UPLOAD_ORIGIN;
 
     const sample = () => {
-      if (pendingTime !== undefined) return;
-      lastTime = element.currentTime;
-      setPosition(lastTime);
+      if (pendingSeek.current === undefined) lastTime = element.currentTime;
     };
-    const retry = (time = element.currentTime || pendingTime || lastTime) => {
+    const retry = (
+      time = pendingSeek.current ?? (element.currentTime || lastTime),
+    ) => {
       if (!signed || refreshed || resolving) return false;
       refreshed = true;
-      pendingTime = time;
+      pendingSeek.current = time;
       resolving = true;
       void getJson<{ url: string }>(`${source.slice(4)}?resolve=1`, {
         signal: controller.signal,
@@ -321,7 +353,8 @@ function Player({
         })
         .catch(() => {
           if (!live) return;
-          pendingTime = undefined;
+          pendingSeek.current = undefined;
+          syncProgress();
           setBlocked(true);
         })
         .finally(() => {
@@ -330,11 +363,11 @@ function Player({
       return true;
     };
     const seek = (time: number) => {
-      if (Date.now() - lastRequest < 14 * 60_000) {
-        if (pendingTime === undefined) return false;
-        pendingTime = time;
+      if (pendingSeek.current !== undefined) {
+        pendingSeek.current = time;
         return true;
       }
+      if (Date.now() - lastRequest < 14 * 60_000) return false;
       refreshed = false;
       return retry(time);
     };
@@ -342,12 +375,13 @@ function Player({
       if (!retry()) setBlocked(true);
     };
     const restore = () => {
+      const pendingTime = pendingSeek.current;
       if (pendingTime === undefined) return;
       // WebKit may reset a seek made at loadedmetadata while it opens the new source.
       const time = Math.min(pendingTime, element.duration || pendingTime);
-      pendingTime = undefined;
+      pendingSeek.current = undefined;
       if (time > 0) element.currentTime = time;
-      setPosition(time);
+      updateProgress(time);
       if (wantsPlayback.current) {
         void element.play().then(
           () => {
@@ -369,10 +403,10 @@ function Player({
       element.addEventListener("error", error);
       element.addEventListener("canplay", restore);
     }
-    if (!clickToPlay) element.src = source;
     return () => {
       live = false;
       controller.abort();
+      pendingSeek.current = undefined;
       retrySignedURL.current = undefined;
       seekSigned.current = undefined;
       element.removeEventListener("timeupdate", sample);
@@ -382,7 +416,7 @@ function Player({
       element.removeAttribute("src");
       element.load();
     };
-  }, [source, signed, clickToPlay]);
+  }, [source, signed, syncProgress, updateProgress]);
   useEffect(() => {
     if (ref.current) ref.current.muted = muted;
   }, [muted]);
@@ -397,8 +431,9 @@ function Player({
     const element = ref.current;
     if (!element) return;
     let live = true;
-    wantsPlayback.current = active && !clickToPlay;
-    if (active && !clickToPlay)
+    wantsPlayback.current = active && !!source;
+    if (active && source) {
+      if (!element.hasAttribute("src")) element.src = source;
       void element
         .play()
         .then(() => {
@@ -407,18 +442,29 @@ function Player({
         .catch(() => {
           if (live) setBlocked(true);
         });
-    else element.pause();
+    } else element.pause();
     return () => {
       live = false;
       element.pause();
     };
-  }, [source, active, clickToPlay]);
+  }, [source, active]);
+  useEffect(() => () => window.clearTimeout(controlsTimeout.current), []);
+
+  function showControls() {
+    window.clearTimeout(controlsTimeout.current);
+    setControlsVisible(true);
+    controlsTimeout.current = window.setTimeout(hideControls, 2500);
+  }
+
+  function hideControls() {
+    window.clearTimeout(controlsTimeout.current);
+    setControlsVisible(false);
+  }
   function play() {
     const element = ref.current;
     if (!element) return;
     wantsPlayback.current = true;
-    if (clickToPlay && source && !element.hasAttribute("src"))
-      element.src = source;
+    if (source && !element.hasAttribute("src")) element.src = source;
     if ((!element.currentSrc || element.error) && retrySignedURL.current?.())
       return;
     void element.play().then(
@@ -455,8 +501,7 @@ function Player({
       playsInline
       loop
       muted={muted}
-      poster={poster}
-      preload={active && !clickToPlay ? "metadata" : "none"}
+      preload={active ? "auto" : "none"}
       aria-label={item.title}
       onDurationChange={(event) => {
         const value = event.currentTarget.duration;
@@ -472,11 +517,8 @@ function Player({
                 : "tall",
           );
       }}
-      onTimeUpdate={
-        signed
-          ? undefined
-          : (event) => setPosition(event.currentTarget.currentTime)
-      }
+      onTimeUpdate={syncProgress}
+      onSeeked={syncProgress}
       onPlay={() => setPlaying(true)}
       onPause={() => setPlaying(false)}
       onClick={togglePlayback}
@@ -485,17 +527,18 @@ function Player({
   const canSeek = active && duration > 0;
   const seekBar = (
     <input
+      ref={progress}
       aria-label="播放进度"
       className={s.seek}
       type="range"
       min={0}
       max={duration || 1}
       step={0.01}
-      value={Math.min(position, duration)}
+      defaultValue={0}
       disabled={!canSeek}
       onChange={(event) => {
         const time = event.currentTarget.valueAsNumber;
-        setPosition(time);
+        updateProgress(time);
         if (ref.current && !seekSigned.current?.(time))
           ref.current.currentTime = time;
       }}
@@ -512,21 +555,19 @@ function Player({
         className={s.homeStage}
         ref={stage}
         data-video-shape={shape}
+        data-controls-visible={active && controlsVisible}
         data-player
+        onPointerMove={(event) => {
+          if (event.pointerType === "mouse") showControls();
+        }}
+        onPointerDown={(event) => {
+          if (event.pointerType !== "mouse") showControls();
+        }}
+        onPointerLeave={(event) => {
+          if (event.pointerType === "mouse") hideControls();
+        }}
       >
         <div className={s.playerVisual}>
-          {poster && shape !== "wide" && (
-            <img
-              key={poster}
-              src={poster}
-              alt=""
-              aria-hidden="true"
-              className={s.playerBackdrop}
-              onError={(event) => {
-                event.currentTarget.hidden = true;
-              }}
-            />
-          )}
           {videoElement}
           {playOverlay}
         </div>

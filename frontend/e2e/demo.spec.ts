@@ -5,7 +5,7 @@ test.skip(
   "Uses the default local development preview",
 );
 
-test("default preview plays local media only after interaction", async ({
+test("default preview starts the active video without interaction or a cover", async ({
   page,
 }) => {
   const origin = "http://127.0.0.1:4176";
@@ -23,9 +23,7 @@ test("default preview plays local media only after interaction", async ({
   const feed = page.getByRole("region", { name: "视频流" });
   const player = feed.locator("section:not([inert]) [data-player]");
   const video = player.locator("video");
-  expect(await video.getAttribute("src")).toBeNull();
-  expect(media).toEqual([]);
-  await player.getByRole("button", { name: "点击播放", exact: true }).click();
+  await expect(video).not.toHaveAttribute("poster");
   await expect(player).toHaveAttribute("data-video-shape", "tall");
   await expect
     .poll(() =>
@@ -38,8 +36,13 @@ test("default preview plays local media only after interaction", async ({
   await expect(
     player.getByRole("heading", { name: "城市里的光 · 方形" }),
   ).toBeVisible();
-  await expect(video).not.toHaveAttribute("src");
-  expect(new Set(media)).toEqual(new Set(["/clip.mp4"]));
+  await expect(player).toHaveAttribute("data-video-shape", "square");
+  await expect
+    .poll(() =>
+      video.evaluate((element: HTMLVideoElement) => element.currentTime),
+    )
+    .toBeGreaterThan(0);
+  expect(new Set(media)).toEqual(new Set(["/clip.mp4", "/square.mp4"]));
   expect(external).toEqual([]);
   expect(
     (

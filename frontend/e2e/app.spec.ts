@@ -514,12 +514,36 @@ test("muting preserves the playhead and a user-paused video", async ({
     return v.currentTime;
   });
   expect(pausedAt).toBeCloseTo(1, 1);
+  await video.hover();
   await page.getByRole("button", { name: "取消静音", exact: true }).click();
   expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
   expect(
     await video.evaluate((v: HTMLVideoElement) => v.currentTime),
   ).toBeCloseTo(pausedAt, 1);
   expect(await video.evaluate((v: HTMLVideoElement) => v.muted)).toBe(false);
+});
+
+test("player controls reveal on pointer movement and keyboard focus", async ({
+  page,
+}, info) => {
+  await page.goto("/");
+  const player = page.getByRole("region", { name: "视频流" })
+    .locator("section:not([inert]) [data-player]");
+  const slider = player.getByRole("slider", { name: "播放进度" });
+  const controls = slider.locator("..");
+  await expect(slider).toBeEnabled();
+  await expect(controls).toHaveCSS("opacity", "0");
+
+  await player.locator("video").hover();
+  await expect(controls).toHaveCSS("opacity", "1");
+  await expect(slider).toHaveCSS("accent-color", "rgb(94, 234, 212)");
+  await player.screenshot({ path: info.outputPath("player-controls.png") });
+  await expect(controls).toHaveCSS("opacity", "0");
+
+  await page.keyboard.press("Tab");
+  await slider.focus();
+  await expect(controls).toHaveCSS("opacity", "1");
+  await expect(slider).toBeFocused();
 });
 
 test("local search does not scan subsequent feed pages without an explicit request", async ({
@@ -643,9 +667,8 @@ test("player adapts its stage to real portrait, square and landscape videos", as
     await expect(stage).toHaveAttribute("data-video-shape", shape);
     expect((await stage.boundingBox())!.height).toBe(height);
     await expect(video).toHaveCSS("object-fit", "contain");
-    await expect(stage.locator('img[aria-hidden="true"]')).toHaveCount(
-      shape === "wide" ? 0 : 1,
-    );
+    await expect(stage.locator('img[aria-hidden="true"]')).toHaveCount(0);
+    await expect(video).not.toHaveAttribute("poster");
   }
   // Sample both edges before the smooth scroll can move the slide again.
   const { videoBottom, actionsTop } = await stage.evaluate((element) => ({

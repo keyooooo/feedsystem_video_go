@@ -261,8 +261,9 @@ function Player({
 }) {
   const ref = useRef<HTMLVideoElement>(null);
   const stage = useRef<HTMLDivElement>(null);
-  const clickToPlay = import.meta.env.MODE === "demo";
-  const [blocked, setBlocked] = useState(clickToPlay);
+  const [blocked, setBlocked] = useState(false);
+  const [controlsVisible, setControlsVisible] = useState(false);
+  const controlsTimeout = useRef<number>(undefined);
   const [playing, setPlaying] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [shape, setShape] = useState<"unknown" | "wide" | "square" | "tall">(
@@ -274,7 +275,6 @@ function Player({
   const [duration, setDuration] = useState(0);
   const [position, setPosition] = useState(0);
   const source = mediaPath(item.play_url);
-  const poster = mediaPath(item.cover_url);
   const immersive = !!presentation;
   const signed =
     !!source && /^\/api\/media\/assets\/[a-f0-9]{32}$/.test(source);
@@ -369,7 +369,6 @@ function Player({
       element.addEventListener("error", error);
       element.addEventListener("canplay", restore);
     }
-    if (!clickToPlay) element.src = source;
     return () => {
       live = false;
       controller.abort();
@@ -382,7 +381,7 @@ function Player({
       element.removeAttribute("src");
       element.load();
     };
-  }, [source, signed, clickToPlay]);
+  }, [source, signed]);
   useEffect(() => {
     if (ref.current) ref.current.muted = muted;
   }, [muted]);
@@ -397,8 +396,9 @@ function Player({
     const element = ref.current;
     if (!element) return;
     let live = true;
-    wantsPlayback.current = active && !clickToPlay;
-    if (active && !clickToPlay)
+    wantsPlayback.current = active && !!source;
+    if (active && source) {
+      if (!element.hasAttribute("src")) element.src = source;
       void element
         .play()
         .then(() => {
@@ -407,17 +407,29 @@ function Player({
         .catch(() => {
           if (live) setBlocked(true);
         });
-    else element.pause();
+    } else element.pause();
     return () => {
       live = false;
       element.pause();
     };
-  }, [source, active, clickToPlay]);
+  }, [source, active]);
+  useEffect(() => () => window.clearTimeout(controlsTimeout.current), []);
+
+  function showControls() {
+    window.clearTimeout(controlsTimeout.current);
+    setControlsVisible(true);
+    controlsTimeout.current = window.setTimeout(hideControls, 2500);
+  }
+
+  function hideControls() {
+    window.clearTimeout(controlsTimeout.current);
+    setControlsVisible(false);
+  }
   function play() {
     const element = ref.current;
     if (!element) return;
     wantsPlayback.current = true;
-    if (clickToPlay && source && !element.hasAttribute("src"))
+    if (source && !element.hasAttribute("src"))
       element.src = source;
     if ((!element.currentSrc || element.error) && retrySignedURL.current?.())
       return;
@@ -455,8 +467,7 @@ function Player({
       playsInline
       loop
       muted={muted}
-      poster={poster}
-      preload={active && !clickToPlay ? "metadata" : "none"}
+      preload={active ? "auto" : "none"}
       aria-label={item.title}
       onDurationChange={(event) => {
         const value = event.currentTarget.duration;
@@ -512,21 +523,19 @@ function Player({
         className={s.homeStage}
         ref={stage}
         data-video-shape={shape}
+        data-controls-visible={active && controlsVisible}
         data-player
+        onPointerMove={(event) => {
+          if (event.pointerType === "mouse") showControls();
+        }}
+        onPointerDown={(event) => {
+          if (event.pointerType !== "mouse") showControls();
+        }}
+        onPointerLeave={(event) => {
+          if (event.pointerType === "mouse") hideControls();
+        }}
       >
         <div className={s.playerVisual}>
-          {poster && shape !== "wide" && (
-            <img
-              key={poster}
-              src={poster}
-              alt=""
-              aria-hidden="true"
-              className={s.playerBackdrop}
-              onError={(event) => {
-                event.currentTarget.hidden = true;
-              }}
-            />
-          )}
           {videoElement}
           {playOverlay}
         </div>

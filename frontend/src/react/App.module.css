@@ -622,7 +622,7 @@ button.notificationRow:hover {
 .playerVisual {
   position: relative;
   display: grid;
-  grid-area: 1 / 1 / 2 / -1;
+  grid-area: 1 / 1 / -1 / -1;
   overflow: hidden;
   background: #14151a;
 }
@@ -632,16 +632,6 @@ button.notificationRow:hover {
   min-height: 0;
   object-fit: contain;
   position: relative;
-}
-.playerBackdrop {
-  position: absolute;
-  inset: -32px;
-  width: calc(100% + 64px);
-  max-width: none;
-  height: calc(100% + 64px);
-  object-fit: cover;
-  filter: blur(32px) brightness(0.53);
-  pointer-events: none;
 }
 .playOverlay {
   position: absolute;
@@ -728,14 +718,22 @@ button.notificationRow:hover {
 .playerControls {
   grid-row: 3;
   grid-column: 1 / -1;
-  background: #101114;
+  z-index: 2;
+  background: rgb(16 17 20 / 90%);
   padding: 0 12px;
+  opacity: 0;
+  pointer-events: none;
+}
+.homeStage[data-controls-visible="true"] .playerControls,
+.playerControls:is(:hover, :active, :has(:focus-visible)) {
+  opacity: 1;
+  pointer-events: auto;
 }
 .playerControls .seek {
   display: block;
   border: 0;
   background: transparent;
-  accent-color: var(--shell-accent);
+  accent-color: var(--accent);
   min-height: 24px;
   padding: 0;
   margin: 0;

@@ -546,6 +546,41 @@ test("player controls reveal on pointer movement and keyboard focus", async ({
   await expect(slider).toBeFocused();
 });
 
+test("playback progress advances between media time updates", async ({
+  page,
+}) => {
+  // Exercise frame updates independently of the browser's timeupdate cadence.
+  await page.addInitScript(() => {
+    document.addEventListener(
+      "timeupdate",
+      (event) => event.stopPropagation(),
+      true,
+    );
+  });
+  await page.goto("/");
+  const slider = page.getByRole("slider", { name: "播放进度" });
+  await expect(slider).toBeEnabled();
+  await expect
+    .poll(() =>
+      slider.evaluate((input: HTMLInputElement) => input.valueAsNumber),
+    )
+    .toBeGreaterThan(0.05);
+  const distinctPositions = await slider.evaluate(
+    (input: HTMLInputElement) =>
+      new Promise<number>((resolve) => {
+        const values = new Set<number>();
+        const started = performance.now();
+        function sample(now: number) {
+          values.add(input.valueAsNumber);
+          if (now - started < 600) requestAnimationFrame(sample);
+          else resolve(values.size);
+        }
+        requestAnimationFrame(sample);
+      }),
+  );
+  expect(distinctPositions).toBeGreaterThan(4);
+});
+
 test("local search does not scan subsequent feed pages without an explicit request", async ({
   page,
 }) => {

@@ -523,27 +523,93 @@ test("muting preserves the playhead and a user-paused video", async ({
   expect(await video.evaluate((v: HTMLVideoElement) => v.muted)).toBe(false);
 });
 
-test("player controls reveal on pointer movement and keyboard focus", async ({
+test("player controls stay visible without pointer movement", async ({
   page,
 }, info) => {
   await page.goto("/");
-  const player = page.getByRole("region", { name: "视频流" })
+  const player = page
+    .getByRole("region", { name: "视频流" })
     .locator("section:not([inert]) [data-player]");
   const slider = player.getByRole("slider", { name: "播放进度" });
   const controls = slider.locator("..");
   await expect(slider).toBeEnabled();
-  await expect(controls).toHaveCSS("opacity", "0");
-
-  await player.locator("video").hover();
   await expect(controls).toHaveCSS("opacity", "1");
   await expect(slider).toHaveCSS("accent-color", "rgb(94, 234, 212)");
   await player.screenshot({ path: info.outputPath("player-controls.png") });
-  await expect(controls).toHaveCSS("opacity", "0");
-
-  await page.keyboard.press("Tab");
   await slider.focus();
-  await expect(controls).toHaveCSS("opacity", "1");
   await expect(slider).toBeFocused();
+  await controls.getByRole("button", { name: "取消静音", exact: true }).click();
+  await expect(
+    controls.getByRole("button", { name: "静音", exact: true }),
+  ).toBeVisible();
+});
+
+test("feed preloads just the next video when the current video has enough buffer", async ({
+  page,
+}) => {
+  // Keep the real video playing while simulating changes in streaming headroom.
+  await page.addInitScript(() => {
+    const native = Object.getOwnPropertyDescriptor(
+      HTMLMediaElement.prototype,
+      "buffered",
+    )!;
+    Object.defineProperty(HTMLMediaElement.prototype, "buffered", {
+      configurable: true,
+      get(this: HTMLVideoElement) {
+        if (this.getAttribute("aria-label") !== "城市里的光 1")
+          return native.get!.call(this);
+        return this.dataset.bufferReady === "true"
+          ? { length: 1, start: () => 0, end: () => this.duration }
+          : { length: 1, start: () => 0, end: () => this.currentTime + 0.05 };
+      },
+    });
+  });
+  await page.route("**/api/feed/listLatest", (route) =>
+    route.fulfill({
+      json: {
+        video_list: items.slice(0, 3).map((item, i) => ({
+          ...item,
+          play_url: [
+            "/static/seek.mp4",
+            "/static/square.mp4",
+            "/static/landscape.mp4",
+          ][i],
+        })),
+        has_more: false,
+      },
+    }),
+  );
+  const mediaRequests: string[] = [];
+  page.on("request", (request) => {
+    const pathname = new URL(request.url()).pathname;
+    if (pathname.endsWith(".mp4")) mediaRequests.push(pathname);
+  });
+  await page.goto("/");
+  const current = page.getByLabel("城市里的光 1", { exact: true });
+  const next = page.getByLabel("城市里的光 2", { exact: true });
+  await expect
+    .poll(() => current.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0.1);
+  await expect(next).not.toHaveAttribute("src");
+  expect(mediaRequests).not.toContain("/static/square.mp4");
+
+  await current.evaluate((element) => {
+    element.dataset.bufferReady = "true";
+    element.dispatchEvent(new Event("progress"));
+  });
+  await expect(next).toHaveAttribute("src", "/static/square.mp4");
+  await expect
+    .poll(() => mediaRequests.includes("/static/square.mp4"))
+    .toBe(true);
+  expect(mediaRequests).not.toContain("/static/landscape.mp4");
+  expect(await next.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+
+  await current.evaluate((element) => {
+    delete element.dataset.bufferReady;
+    element.dispatchEvent(new Event("waiting"));
+  });
+  await expect(next).not.toHaveAttribute("src");
+  expect(await current.evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
 });
 
 test("playback progress advances between media time updates", async ({

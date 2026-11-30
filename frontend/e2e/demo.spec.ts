@@ -31,18 +31,28 @@ test("default preview starts the active video without interaction or a cover", a
     )
     .toBeGreaterThan(0);
 
+  const next = feed.getByLabel("城市里的光 · 方形", { exact: true });
+  await expect(next).toHaveAttribute("src", "/square.mp4");
+  expect(
+    await next.evaluate((element: HTMLVideoElement) => element.paused),
+  ).toBe(true);
+  await next.evaluate((element) => {
+    element.dataset.preloaded = "true";
+  });
   await feed.focus();
   await page.keyboard.press("ArrowDown");
   await expect(
     player.getByRole("heading", { name: "城市里的光 · 方形" }),
   ).toBeVisible();
+  await expect(video).toHaveAttribute("data-preloaded", "true");
   await expect(player).toHaveAttribute("data-video-shape", "square");
   await expect
     .poll(() =>
       video.evaluate((element: HTMLVideoElement) => element.currentTime),
     )
     .toBeGreaterThan(0);
-  expect(new Set(media)).toEqual(new Set(["/clip.mp4", "/square.mp4"]));
+  expect(media).toContain("/clip.mp4");
+  expect(media).toContain("/square.mp4");
   expect(external).toEqual([]);
   expect(
     (

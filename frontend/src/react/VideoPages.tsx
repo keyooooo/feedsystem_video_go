@@ -244,14 +244,44 @@ function playbackTime(seconds: number) {
   return `${String(minutes).padStart(2, "0")}:${String(whole % 60).padStart(2, "0")}`;
 }
 
+// Wait for a contiguous buffer ahead of the playhead before sharing bandwidth.
+function hasPlaybackHeadroom(video: HTMLVideoElement, seconds: number) {
+  if (
+    video.paused ||
+    video.seeking ||
+    video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA ||
+    !Number.isFinite(video.duration)
+  )
+    return false;
+  const { buffered, currentTime, duration } = video;
+  // Some engines report no ranges even when they expect uninterrupted playback.
+  if (!buffered.length)
+    return video.readyState === HTMLMediaElement.HAVE_ENOUGH_DATA;
+  const target = Math.min(currentTime + seconds, duration - 0.1);
+  for (let i = 0; i < buffered.length; i++) {
+    if (
+      buffered.start(i) <= currentTime &&
+      buffered.end(i) >= Math.max(currentTime, target)
+    )
+      return true;
+  }
+  return false;
+}
+
+type BufferListener = (id: number, ready: boolean) => void;
+
 function Player({
   item,
   active,
+  preloadNext = false,
+  onBufferReady,
   muted,
   presentation,
 }: {
   item: FeedVideoItem;
   active: boolean;
+  preloadNext?: boolean;
+  onBufferReady?: BufferListener;
   muted: boolean;
   presentation?: {
     metadata: ReactNode;
@@ -265,8 +295,7 @@ function Player({
   const pendingSeek = useRef<number>(undefined);
   const displayedSecond = useRef(0);
   const [blocked, setBlocked] = useState(false);
-  const [controlsVisible, setControlsVisible] = useState(false);
-  const controlsTimeout = useRef<number>(undefined);
+  const speculativeSource = useRef(false);
   const [playing, setPlaying] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [shape, setShape] = useState<"unknown" | "wide" | "square" | "tall">(
@@ -372,6 +401,7 @@ function Player({
       return retry(time);
     };
     const error = () => {
+      if (speculativeSource.current) return;
       if (!retry()) setBlocked(true);
     };
     const restore = () => {
@@ -406,6 +436,7 @@ function Player({
     return () => {
       live = false;
       controller.abort();
+      speculativeSource.current = false;
       pendingSeek.current = undefined;
       retrySignedURL.current = undefined;
       seekSigned.current = undefined;
@@ -429,37 +460,83 @@ function Player({
   }, [immersive, active]);
   useEffect(() => {
     const element = ref.current;
+    if (!element || !source) return;
+    if (active) {
+      // Promotion keeps the element and its buffered bytes intact.
+      speculativeSource.current = false;
+    } else if (preloadNext && !element.hasAttribute("src")) {
+      speculativeSource.current = true;
+      element.src = source;
+    } else if (!preloadNext && speculativeSource.current) {
+      speculativeSource.current = false;
+      element.removeAttribute("src");
+      element.load();
+    }
+  }, [active, preloadNext, source]);
+  useEffect(() => {
+    const element = ref.current;
+    const connection = (
+      navigator as Navigator & { connection?: { saveData?: boolean } }
+    ).connection;
+    if (!active || !element || !onBufferReady || connection?.saveData) return;
+    let ready = false;
+    let waiting = false;
+    const report = (next: boolean) => {
+      if (ready === next) return;
+      ready = next;
+      onBufferReady(item.id, next);
+    };
+    // A lower threshold once started avoids restarting the same download on small buffer changes.
+    const check = () =>
+      report(!waiting && hasPlaybackHeadroom(element, ready ? 1.5 : 3));
+    const suspend = () => report(false);
+    const wait = () => {
+      waiting = true;
+      suspend();
+    };
+    const resume = () => {
+      waiting = false;
+      check();
+    };
+    const checkEvents = ["progress", "timeupdate", "seeked"];
+    const suspendEvents = ["seeking", "pause", "error", "emptied"];
+    element.addEventListener("waiting", wait);
+    element.addEventListener("playing", resume);
+    for (const event of checkEvents) element.addEventListener(event, check);
+    for (const event of suspendEvents) element.addEventListener(event, suspend);
+    check();
+    return () => {
+      for (const event of checkEvents)
+        element.removeEventListener(event, check);
+      for (const event of suspendEvents)
+        element.removeEventListener(event, suspend);
+      suspend();
+    };
+  }, [active, item.id, onBufferReady]);
+  useEffect(() => {
+    const element = ref.current;
     if (!element) return;
     let live = true;
     wantsPlayback.current = active && !!source;
     if (active && source) {
       if (!element.hasAttribute("src")) element.src = source;
-      void element
-        .play()
-        .then(() => {
-          if (live) setBlocked(false);
-        })
-        .catch(() => {
-          if (live) setBlocked(true);
-        });
+      if (!element.error || !retrySignedURL.current?.()) {
+        void element.play().then(
+          () => {
+            if (live) setBlocked(false);
+          },
+          () => {
+            if (live) setBlocked(true);
+          },
+        );
+      }
     } else element.pause();
     return () => {
       live = false;
       element.pause();
     };
   }, [source, active]);
-  useEffect(() => () => window.clearTimeout(controlsTimeout.current), []);
 
-  function showControls() {
-    window.clearTimeout(controlsTimeout.current);
-    setControlsVisible(true);
-    controlsTimeout.current = window.setTimeout(hideControls, 2500);
-  }
-
-  function hideControls() {
-    window.clearTimeout(controlsTimeout.current);
-    setControlsVisible(false);
-  }
   function play() {
     const element = ref.current;
     if (!element) return;
@@ -501,7 +578,7 @@ function Player({
       playsInline
       loop
       muted={muted}
-      preload={active ? "auto" : "none"}
+      preload={active || preloadNext ? "auto" : "none"}
       aria-label={item.title}
       onDurationChange={(event) => {
         const value = event.currentTarget.duration;
@@ -555,17 +632,7 @@ function Player({
         className={s.homeStage}
         ref={stage}
         data-video-shape={shape}
-        data-controls-visible={active && controlsVisible}
         data-player
-        onPointerMove={(event) => {
-          if (event.pointerType === "mouse") showControls();
-        }}
-        onPointerDown={(event) => {
-          if (event.pointerType !== "mouse") showControls();
-        }}
-        onPointerLeave={(event) => {
-          if (event.pointerType === "mouse") hideControls();
-        }}
       >
         <div className={s.playerVisual}>
           {videoElement}
@@ -712,6 +779,8 @@ function AuthorAvatar({
 function VideoStage({
   item,
   active,
+  preloadNext,
+  onBufferReady,
   muted,
   onMute,
   authorCache,
@@ -722,6 +791,8 @@ function VideoStage({
 }: {
   item: FeedVideoItem;
   active: boolean;
+  preloadNext?: boolean;
+  onBufferReady?: BufferListener;
   muted: boolean;
   onMute: () => void;
   authorCache: AuthorCache;
@@ -737,6 +808,8 @@ function VideoStage({
     <Player
       item={item}
       active={active}
+      preloadNext={preloadNext}
+      onBufferReady={onBufferReady}
       muted={muted}
       presentation={{
         toggleMute: onMute,
@@ -822,6 +895,14 @@ export function FeedPage({ ranking = false }: { ranking?: boolean }) {
   );
   const hasPlayer = !ranking && items.length > 0;
   const current = Math.min(active, Math.max(0, items.length - 1));
+  const [bufferedVideoId, setBufferedVideoId] = useState<number>();
+  const updateBufferReadiness = useCallback<BufferListener>((id, ready) => {
+    setBufferedVideoId((prior) =>
+      ready ? id : prior === id ? undefined : prior,
+    );
+  }, []);
+  const canPreloadNext =
+    bufferedVideoId !== undefined && bufferedVideoId === items[current]?.id;
   const { more, loading, load, error } = state;
 
   useEffect(() => {
@@ -997,6 +1078,8 @@ export function FeedPage({ ranking = false }: { ranking?: boolean }) {
                 <VideoStage
                   item={item}
                   active={visible}
+                  preloadNext={canPreloadNext && start + index === current + 1}
+                  onBufferReady={updateBufferReadiness}
                   muted={muted}
                   onMute={() => setMuted((value) => !value)}
                   authorCache={authorCache}

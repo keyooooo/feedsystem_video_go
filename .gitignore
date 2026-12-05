@@ -2,7 +2,7 @@
 backend/.run/
 data/
 .sisyphus/
-docs/
+docs/learning/
 
 #
 # Binaries for programs and plugins

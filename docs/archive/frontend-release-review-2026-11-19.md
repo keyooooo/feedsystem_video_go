@@ -3,7 +3,7 @@
 ## 结论与边界
 
 审查起点：`frontend_refactor:c506902`，后端与 Compose 基线为 `server_test:58a7c0c`。
-当前集成主线为 `origin/main`。下方分支和 SHA 用于追溯 React 重构当时的验收记录。OSS 直传接口、React 构建参数和 CORS 验收见 [OSS 直传 API](../backend/OSS_UPLOAD_API.md#react-接入与广州-bucket-配置)。
+当前集成主线为 `origin/main`。下方分支和 SHA 用于追溯 React 重构当时的验收记录。OSS 直传接口、React 构建参数和 CORS 验收见 [OSS 直传 API](../api/oss-upload.md)。
 
 本次目标是验证 React 版本并合并代码，不执行服务器部署，也不合并主工作区尚未提交的 OSS、后端和部署草稿。
 
@@ -23,7 +23,7 @@
 
 ## 公开上线前的阻断项
 
-G3 的部署配置、备份恢复实测及当前阻断项见[轻量应用服务器发布与回滚](../deploy/README.md)。
+G3 的部署配置、备份恢复实测及当前阻断项见 [生产部署与回滚手册](../deploy.md)。
 
 | 项目 | 当前基线/风险 | 必须完成的验收 |
 | --- | --- | --- |

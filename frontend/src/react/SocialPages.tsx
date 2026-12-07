@@ -25,6 +25,7 @@ import {
   useSession,
 } from "./ui";
 import { VideoCard, fromVideo } from "./VideoPages";
+import { useShowcase } from "./ShowcaseCompliance";
 import s from "./App.module.css";
 type Profile = {
   account: Account;
@@ -57,6 +58,7 @@ export function ProfilePage({ own = false }: { own?: boolean }) {
   const params = useParams(),
     identity = useIdentity(),
     session = useSession(),
+    showcase = useShowcase(),
     navigate = useNavigate(),
     id = own ? Number(identity?.account_id) : Number(params.id);
   const [tab, setTab] = useState("works"),
@@ -102,14 +104,22 @@ export function ProfilePage({ own = false }: { own?: boolean }) {
                 </span>
                 <button
                   onClick={() =>
-                    session.token ? setList("followers") : navigate("/account")
+                    showcase.showcaseMode
+                      ? showcase.openNotice("粉丝列表")
+                      : session.token
+                        ? setList("followers")
+                        : navigate("/account")
                   }
                 >
                   {profile.follower_count} 粉丝
                 </button>
                 <button
                   onClick={() =>
-                    session.token ? setList("following") : navigate("/account")
+                    showcase.showcaseMode
+                      ? showcase.openNotice("关注列表")
+                      : session.token
+                        ? setList("following")
+                        : navigate("/account")
                   }
                 >
                   {profile.vlogger_count} 关注
@@ -124,7 +134,18 @@ export function ProfilePage({ own = false }: { own?: boolean }) {
               identity?.account_id !== id && (
                 <div className={s.profileActions}>
                   <FollowButton id={id} onChanged={result.reload} />
-                  <Link className={s.profileSecondary} to={`/messages/${id}`}>
+                  <Link
+                    className={s.profileSecondary}
+                    to={`/messages/${id}`}
+                    onClick={
+                      showcase.showcaseMode
+                        ? (e) => {
+                            e.preventDefault();
+                            showcase.openNotice("私信消息");
+                          }
+                        : undefined
+                    }
+                  >
                     私信
                   </Link>
                 </div>

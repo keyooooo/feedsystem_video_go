@@ -7,9 +7,13 @@
   --shell-border: #32343c;
   --header-height: 76px;
   --navigation-height: 0px;
+  --footer-height: 0px;
   min-height: 100dvh;
   background: var(--shell-bg);
   color: var(--shell-text);
+}
+.shell[data-has-footer="true"] {
+  --footer-height: 46px;
 }
 .shell :focus-visible {
   outline-color: var(--shell-accent);
@@ -83,6 +87,9 @@
 .main {
   margin-left: 214px;
   min-width: 0;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
 }
 .header {
   height: var(--header-height);
@@ -286,9 +293,11 @@ button.notificationRow:hover {
   text-align: center;
 }
 .content {
+  flex: 1 0 auto;
+  width: 100%;
   padding: 32px;
   max-width: 1440px;
-  margin: auto;
+  margin: 0 auto;
 }
 .homeContent {
   max-width: none;
@@ -564,7 +573,11 @@ button.notificationRow:hover {
   position: relative;
   height: max(
     280px,
-    calc(100dvh - var(--header-height) - var(--navigation-height) - 22px)
+    calc(
+      100dvh - var(--header-height) - var(--navigation-height) - var(
+          --footer-height
+        ) - 22px
+    )
   );
   display: flex;
   flex-direction: column;
@@ -1109,10 +1122,17 @@ button.notificationRow:hover {
   .upload {
     grid-template-columns: 1fr;
   }
+  .shell[data-has-footer="true"] {
+    --footer-height: 76px;
+  }
   .feedSection {
     height: max(
       280px,
-      calc(100dvh - var(--header-height) - var(--navigation-height) - 12px)
+      calc(
+        100dvh - var(--header-height) - var(--navigation-height) - var(
+            --footer-height
+          ) - 12px
+      )
     );
   }
   .homeStage {

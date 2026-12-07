@@ -104,6 +104,11 @@ services:
       OSS_PLAYBACK_ENDPOINT: ${OSS_PLAYBACK_ENDPOINT:-}
       CDN_AUTH_TYPE: ${CDN_AUTH_TYPE:-}
       CDN_AUTH_KEY: ${CDN_AUTH_KEY:-}
+      PUBLIC_SHOWCASE_MODE: ${PUBLIC_SHOWCASE_MODE:-false}
+      PUBLIC_SHOWCASE_NOTICE: ${PUBLIC_SHOWCASE_NOTICE:-}
+      SITE_ICP_RECORD: ${SITE_ICP_RECORD:-}
+      SITE_MPS_RECORD: ${SITE_MPS_RECORD:-}
+      SITE_MPS_CODE: ${SITE_MPS_CODE:-}
     volumes:
       - backend_uploads:/app/.run/uploads
     mem_limit: 260m

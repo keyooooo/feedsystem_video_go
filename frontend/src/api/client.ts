@@ -4,6 +4,7 @@ import {
   secureSessions,
   withCookieLock,
 } from "../session/auth";
+import { isShowcaseReadOnlyPayload, showcaseStore } from "../session/showcase";
 import { decodeJwtPayload } from "../utils/jwt";
 export class ApiError extends Error {
   constructor(message: string, status: number, payload?: unknown) {
@@ -173,6 +174,16 @@ async function request<T>(
   if (authSession.getState().revision !== revision)
     throw new ApiError("会话已改变，请重试", 409);
   if (!res.ok) {
+    if (res.status === 403 && isShowcaseReadOnlyPayload(data)) {
+      showcaseStore
+        .getState()
+        .openNotice(
+          undefined,
+          typeof data.error === "string" && data.error.trim()
+            ? data.error
+            : undefined,
+        );
+    }
     if (
       res.status === 401 &&
       !cookieAction &&

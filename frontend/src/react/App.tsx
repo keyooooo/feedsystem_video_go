@@ -7,7 +7,15 @@ import {
   useNavigate,
 } from "react-router-dom";
 import { Avatar, useIdentity, useLoad, useSession, Notices } from "./ui";
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, type ReactNode } from "react";
+import { loadSiteConfig } from "../session/showcase";
+import {
+  ComplianceFooter,
+  hasComplianceFooter,
+  ShowcaseNoticeDialog,
+  ShowcaseRouteGuard,
+  useShowcase,
+} from "./ShowcaseCompliance";
 import {
   Play,
   Flame,
@@ -68,7 +76,12 @@ export default function App() {
   const navigate = useNavigate(),
     session = useSession(),
     location = useLocation(),
-    identity = useIdentity();
+    identity = useIdentity(),
+    showcase = useShowcase();
+  useEffect(() => {
+    void loadSiteConfig();
+  }, []);
+  const hasFooter = hasComplianceFooter(showcase);
   const query = new URLSearchParams(location.search);
   const home = location.pathname === "/";
   const following = home && query.get("feed") === "following";
@@ -89,7 +102,7 @@ export default function App() {
     "/account?redirect=" +
     encodeURIComponent(location.pathname + location.search);
   return (
-    <div className={s.shell}>
+    <div className={s.shell} data-has-footer={hasFooter ? "true" : undefined}>
       <aside className={s.sidebar}>
         <Link className={s.brand} to="/" aria-label={brandName}>
           <Brand />
@@ -101,6 +114,14 @@ export default function App() {
               to={url}
               aria-label={label}
               aria-current={activeDestination === url ? "page" : undefined}
+              onClick={
+                showcase.showcaseMode && url === "/?feed=following"
+                  ? (e) => {
+                      e.preventDefault();
+                      showcase.openNotice("关注动态");
+                    }
+                  : undefined
+              }
             >
               <Icon aria-hidden="true" />
               <span>{label}</span>
@@ -145,15 +166,39 @@ export default function App() {
           </form>
           <div className={s.headerActions}>
             <NotificationButton signIn={signIn} />
-            <Link to="/messages" className={s.headerAction} aria-label="消息">
+            <Link
+              to="/messages"
+              className={s.headerAction}
+              aria-label="消息"
+              onClick={
+                showcase.showcaseMode
+                  ? (e) => {
+                      e.preventDefault();
+                      showcase.openNotice("私信消息");
+                    }
+                  : undefined
+              }
+            >
               <MessageCircle size={20} aria-hidden="true" />
               <span>消息</span>
             </Link>
-            <Link to="/video" className={s.publishLink} aria-label="发布">
+            <Link
+              to="/video"
+              className={s.publishLink}
+              aria-label="发布"
+              onClick={
+                showcase.showcaseMode
+                  ? (e) => {
+                      e.preventDefault();
+                      showcase.openNotice("视频发布");
+                    }
+                  : undefined
+              }
+            >
               <Plus size={18} aria-hidden="true" />
               <span>发布</span>
             </Link>
-            {session.token ? (
+            {session.token && !showcase.showcaseMode ? (
               <Link to="/account" className={s.accountLink} aria-label="我的">
                 <Avatar
                   name={account.data?.username ?? identity?.username ?? "我"}
@@ -161,7 +206,18 @@ export default function App() {
                 />
               </Link>
             ) : (
-              <Link to={signIn} className={s.signInLink}>
+              <Link
+                to={signIn}
+                className={s.signInLink}
+                onClick={
+                  showcase.showcaseMode
+                    ? (e) => {
+                        e.preventDefault();
+                        showcase.openNotice("账号登录与注册");
+                      }
+                    : undefined
+                }
+              >
                 登录
               </Link>
             )}
@@ -187,54 +243,97 @@ export default function App() {
               <Route
                 path="/video"
                 element={
-                  <Protected>
-                    <UploadPage />
-                  </Protected>
+                  <ShowcaseRouteGuard action="视频发布">
+                    <Protected>
+                      <UploadPage />
+                    </Protected>
+                  </ShowcaseRouteGuard>
                 }
               />
               <Route
                 path="/"
                 element={
                   following ? (
-                    <Protected>
-                      <FeedPage />
-                    </Protected>
+                    <ShowcaseRouteGuard action="关注动态">
+                      <Protected>
+                        <FeedPage />
+                      </Protected>
+                    </ShowcaseRouteGuard>
                   ) : (
                     <FeedPage />
                   )
                 }
               />
               <Route path="/feed" element={<Navigate to="/" replace />} />
-              <Route path="/reports/:id" element={<Protected><ReportStatusPage key={accountId} /></Protected>} />
-              <Route path="/moderation" element={<Protected><ModerationPage key={accountId} /></Protected>} />
+              <Route
+                path="/reports/:id"
+                element={
+                  <ShowcaseRouteGuard action="举报记录">
+                    <Protected>
+                      <ReportStatusPage key={accountId} />
+                    </Protected>
+                  </ShowcaseRouteGuard>
+                }
+              />
+              <Route
+                path="/moderation"
+                element={
+                  <ShowcaseRouteGuard action="审核管理台">
+                    <Protected>
+                      <ModerationPage key={accountId} />
+                    </Protected>
+                  </ShowcaseRouteGuard>
+                }
+              />
               <Route path="/hot" element={<FeedPage key="ranking" ranking />} />
               <Route path="/video/:id" element={<DetailPage />} />
               <Route
                 path="/account"
                 element={
-                  session.token ? <ProfilePage key="own" own /> : <AuthPage />
+                  <ShowcaseRouteGuard action="账号登录与注册">
+                    {session.token ? (
+                      <ProfilePage key="own" own />
+                    ) : (
+                      <AuthPage />
+                    )}
+                  </ShowcaseRouteGuard>
                 }
               />
               <Route path="/u/:id" element={<ProfilePage key="public" />} />
               <Route
                 path="/messages/:peerId?"
                 element={
-                  <Protected>
-                    <MessagesPage />
-                  </Protected>
+                  <ShowcaseRouteGuard action="私信消息">
+                    <Protected>
+                      <MessagesPage />
+                    </Protected>
+                  </ShowcaseRouteGuard>
                 }
               />
-              <Route path="/account/register" element={<AuthPage register />} />
+              <Route
+                path="/account/register"
+                element={
+                  <ShowcaseRouteGuard action="账号注册">
+                    <AuthPage register />
+                  </ShowcaseRouteGuard>
+                }
+              />
               <Route
                 path="/account/change-password"
-                element={<AuthPage password />}
+                element={
+                  <ShowcaseRouteGuard action="修改密码">
+                    <AuthPage password />
+                  </ShowcaseRouteGuard>
+                }
               />
               <Route
                 path="/settings"
                 element={
-                  <Protected>
-                    <Settings />
-                  </Protected>
+                  <ShowcaseRouteGuard action="个人资料编辑">
+                    <Protected>
+                      <Settings />
+                    </Protected>
+                  </ShowcaseRouteGuard>
                 }
               />
               <Route
@@ -250,7 +349,9 @@ export default function App() {
             </Routes>
           </Suspense>
         </div>
+        <ComplianceFooter />
       </main>
+      <ShowcaseNoticeDialog />
       <Notices />
     </div>
   );

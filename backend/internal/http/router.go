@@ -35,9 +35,12 @@ func SetRouter(db *gorm.DB, cache *rediscache.Client, rmq *rabbitmq.RabbitMQ, up
 	if err := r.SetTrustedProxies(nil); err != nil {
 		log.Printf("SetTrustedProxies failed: %v", err)
 	}
+	showcaseCfg := config.LoadShowcaseConfig()
+	r.Use(ShowcaseReadOnlyMiddleware(showcaseCfg))
 	r.GET("/healthz", func(c *gin.Context) {
 		c.JSON(200, gin.H{"status": "ok"})
 	})
+	r.GET("/site/config", siteConfigHandler(showcaseCfg))
 	r.Static("/static", "./.run/uploads")
 	limit := ratelimit.Limit
 	if config.IsProduction() {

@@ -22,6 +22,7 @@ import {
   useMedia,
   useSession,
 } from "./ui";
+import { useShowcase } from "./ShowcaseCompliance";
 import s from "./App.module.css";
 
 type Replies = {
@@ -93,6 +94,7 @@ function OpenComments({
   const wide = useMedia("(min-width: 1200px)");
   const session = useSession();
   const identity = useIdentity();
+  const showcase = useShowcase();
   const location = useLocation();
   const navigate = useNavigate();
   const input = useRef<HTMLTextAreaElement>(null);
@@ -196,12 +198,20 @@ function OpenComments({
   }
 
   function selectReply(rootId: number, row: Comment) {
+    if (showcase.showcaseMode) {
+      showcase.openNotice("评论回复");
+      return;
+    }
     setTarget({ rootId, id: row.id, username: row.username });
     setFailure(null);
     input.current?.focus();
   }
 
   async function send() {
+    if (showcase.showcaseMode) {
+      showcase.openNotice("评论发布");
+      return;
+    }
     if (sending || !content.trim()) return;
     if (!session.token) {
       navigate(
@@ -301,6 +311,10 @@ function OpenComments({
   }
 
   async function toggleLike(row: CommentThread | CommentReply) {
+    if (showcase.showcaseMode) {
+      showcase.openNotice("评论点赞");
+      return;
+    }
     if (!session.token) {
       navigate(
         "/account?redirect=" +
@@ -608,14 +622,30 @@ function OpenComments({
             aria-label="你的评论"
             ref={input}
             rows={1}
-            value={content}
+            value={showcase.showcaseMode ? "" : content}
+            readOnly={showcase.showcaseMode}
             disabled={sending}
-            onChange={(event) => setContent(event.target.value)}
-            placeholder={target ? `回复 @${target.username}` : "留下一条评论…"}
+            onClick={
+              showcase.showcaseMode
+                ? () => showcase.openNotice("评论发布")
+                : undefined
+            }
+            onChange={(event) => {
+              if (!showcase.showcaseMode) setContent(event.target.value);
+            }}
+            placeholder={
+              showcase.showcaseMode
+                ? "非交互展示模式：暂不开放评论发布"
+                : target
+                  ? `回复 @${target.username}`
+                  : "留下一条评论…"
+            }
           />
           <button
             type="button"
-            disabled={sending || !content.trim()}
+            disabled={
+              showcase.showcaseMode ? false : sending || !content.trim()
+            }
             onClick={() => void send()}
           >
             {sending ? "发送中…" : target ? "发送回复" : "发送评论"}

@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useSession, useIdentity, useNotice } from "./ui";
 import { loadFollowing, toggleFollowing, useSocialState } from "./social-state";
+import { showcaseStore } from "../session/showcase";
 export default function FollowButton({
   id,
   onChanged,
@@ -25,6 +26,10 @@ export default function FollowButton({
       disabled={state.loading || state.busy.includes(id)}
       aria-pressed={followed}
       onClick={async () => {
+        if (showcaseStore.getState().showcaseMode) {
+          showcaseStore.getState().openNotice("关注作者");
+          return;
+        }
         if (!session.token) {
           navigate(
             "/account?redirect=" +

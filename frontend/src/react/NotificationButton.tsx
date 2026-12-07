@@ -12,6 +12,7 @@ import { findById } from "../api/account";
 import { postJson } from "../api/client";
 import { Avatar, ErrorBox, Modal, useLoad, useSession } from "./ui";
 import { useNotificationStream } from "./useNotificationStream";
+import { useShowcase } from "./ShowcaseCompliance";
 import s from "./App.module.css";
 
 type Notification = {
@@ -108,6 +109,20 @@ function NotificationRow({
 
 export function NotificationButton({ signIn }: { signIn: string }) {
   const session = useSession();
+  const showcase = useShowcase();
+  if (showcase.showcaseMode) {
+    return (
+      <button
+        type="button"
+        className={s.headerAction}
+        aria-label="通知"
+        onClick={() => showcase.openNotice("通知功能")}
+      >
+        <Bell size={20} aria-hidden="true" />
+        <span>通知</span>
+      </button>
+    );
+  }
   if (!session.token) {
     return (
       <Link to={signIn} className={s.headerAction} aria-label="通知">

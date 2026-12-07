@@ -47,6 +47,7 @@ import {
   confirmVideoLike,
   useVideoLikes,
 } from "./video-like-state";
+import { showcaseStore } from "../session/showcase";
 import s from "./App.module.css";
 export type FeedMode = "latest" | "following" | "hot" | "ranking";
 export type Cursor = {
@@ -688,6 +689,10 @@ function useVideoActions(onConfirmed: (item: FeedVideoItem) => void) {
   const [shareUrl, setShareUrl] = useState("");
   const locks = useRef(new Set<number>());
   async function toggle(item: FeedVideoItem) {
+    if (showcaseStore.getState().showcaseMode) {
+      showcaseStore.getState().openNotice("点赞互动");
+      return;
+    }
     if (!session.token) {
       navigate(
         "/account?redirect=" +

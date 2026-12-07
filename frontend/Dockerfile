@@ -11,6 +11,10 @@ ARG VITE_OSS_DIRECT_UPLOAD=false
 ARG VITE_SECURE_SESSIONS=false
 ARG VITE_OSS_UPLOAD_ORIGIN
 ARG VITE_OSS_PLAYBACK_ORIGIN
+ARG VITE_SHOWCASE_MODE=false
+ARG VITE_ICP_RECORD=
+ARG VITE_MPS_RECORD=
+ARG VITE_MPS_CODE=
 
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
@@ -26,8 +30,12 @@ ARG VITE_SECURE_SESSIONS=false
 ARG VITE_OSS_DIRECT_UPLOAD=false
 ARG VITE_OSS_UPLOAD_ORIGIN
 ARG VITE_OSS_PLAYBACK_ORIGIN
+ARG VITE_SHOWCASE_MODE=false
+ARG VITE_ICP_RECORD=
 LABEL io.feedsystem.sessions.secure="${VITE_SECURE_SESSIONS}" \
-      io.feedsystem.oss.direct="${VITE_OSS_DIRECT_UPLOAD}"       io.feedsystem.oss.upload-origin="${VITE_OSS_UPLOAD_ORIGIN}"       io.feedsystem.oss.playback-origin="${VITE_OSS_PLAYBACK_ORIGIN}"
+      io.feedsystem.oss.direct="${VITE_OSS_DIRECT_UPLOAD}"       io.feedsystem.oss.upload-origin="${VITE_OSS_UPLOAD_ORIGIN}"       io.feedsystem.oss.playback-origin="${VITE_OSS_PLAYBACK_ORIGIN}" \
+      io.feedsystem.showcase.mode="${VITE_SHOWCASE_MODE}" \
+      io.feedsystem.icp.record="${VITE_ICP_RECORD}"
 COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf
 COPY frontend/nginx-http.conf /etc/nginx/conf.d/00-feedsystem.conf
 COPY frontend/nginx-routes.conf frontend/api-proxy.conf /etc/nginx/

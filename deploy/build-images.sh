@@ -45,6 +45,10 @@ docker build --label "$repo_label" -f frontend/Dockerfile \
   --build-arg "VITE_OSS_DIRECT_UPLOAD=$direct" \
   --build-arg "VITE_OSS_UPLOAD_ORIGIN=$upload_origin" \
   --build-arg "VITE_OSS_PLAYBACK_ORIGIN=$playback_origin" \
+  --build-arg "VITE_SHOWCASE_MODE=${RELEASE_SHOWCASE_MODE:-false}" \
+  --build-arg "VITE_ICP_RECORD=${RELEASE_ICP_RECORD:-}" \
+  --build-arg "VITE_MPS_RECORD=${RELEASE_MPS_RECORD:-}" \
+  --build-arg "VITE_MPS_CODE=${RELEASE_MPS_CODE:-}" \
   -t "$frontend" .
 
 printf 'MYSQL_IMAGE=%s\nAPI_IMAGE=feedsystem-api:%s\nWORKER_IMAGE=feedsystem-worker:%s\nFRONTEND_IMAGE=%s\n' "$mysql" "$revision" "$revision" "$frontend"

@@ -198,9 +198,13 @@ export function useLoad<T>(
 
 export function useMedia(query: string) {
   const [matches, setMatches] = useState(
-    () => typeof window !== "undefined" && window.matchMedia(query).matches,
+    () =>
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia(query).matches,
   );
   useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
     const media = window.matchMedia(query);
     const update = () => setMatches(media.matches);
     update();

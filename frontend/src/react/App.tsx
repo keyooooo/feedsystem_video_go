@@ -6,7 +6,14 @@ import {
   useLocation,
   useNavigate,
 } from "react-router-dom";
-import { Avatar, useIdentity, useLoad, useSession, Notices } from "./ui";
+import {
+  Avatar,
+  useIdentity,
+  useLoad,
+  useMedia,
+  useSession,
+  Notices,
+} from "./ui";
 import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { loadSiteConfig } from "../session/showcase";
 import {
@@ -82,6 +89,8 @@ export default function App() {
     void loadSiteConfig();
   }, []);
   const hasFooter = hasComplianceFooter(showcase);
+  const desktopSidebar = useMedia("(min-width: 1200px)");
+  const hasBottomFooter = hasFooter && !desktopSidebar;
   const query = new URLSearchParams(location.search);
   const home = location.pathname === "/";
   const following = home && query.get("feed") === "following";
@@ -102,7 +111,10 @@ export default function App() {
     "/account?redirect=" +
     encodeURIComponent(location.pathname + location.search);
   return (
-    <div className={s.shell} data-has-footer={hasFooter ? "true" : undefined}>
+    <div
+      className={s.shell}
+      data-has-bottom-footer={hasBottomFooter ? "true" : undefined}
+    >
       <aside className={s.sidebar}>
         <Link className={s.brand} to="/" aria-label={brandName}>
           <Brand />
@@ -128,6 +140,7 @@ export default function App() {
             </Link>
           ))}
         </nav>
+        {desktopSidebar && <ComplianceFooter placement="sidebar" />}
       </aside>
       <main className={s.main}>
         <header className={s.header}>
@@ -349,7 +362,7 @@ export default function App() {
             </Routes>
           </Suspense>
         </div>
-        <ComplianceFooter />
+        {!desktopSidebar && <ComplianceFooter placement="bottom" />}
       </main>
       <ShowcaseNoticeDialog />
       <Notices />

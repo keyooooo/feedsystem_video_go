@@ -12,8 +12,8 @@
   background: var(--shell-bg);
   color: var(--shell-text);
 }
-.shell[data-has-footer="true"] {
-  --footer-height: 46px;
+.shell[data-has-bottom-footer="true"] {
+  --footer-height: 52px;
 }
 .shell :focus-visible {
   outline-color: var(--shell-accent);
@@ -29,6 +29,7 @@
   display: flex;
   flex-direction: column;
   gap: 28px;
+  overflow-y: auto;
 }
 .brand {
   font-size: 23px;
@@ -1122,7 +1123,7 @@ button.notificationRow:hover {
   .upload {
     grid-template-columns: 1fr;
   }
-  .shell[data-has-footer="true"] {
+  .shell[data-has-bottom-footer="true"] {
     --footer-height: 76px;
   }
   .feedSection {

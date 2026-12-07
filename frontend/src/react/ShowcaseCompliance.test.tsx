@@ -74,6 +74,13 @@ test("footer displays disclaimer, ICP link, and opens centered notice modal", ()
 
   fireEvent.click(screen.getByRole("button", { name: "我知道了" }));
   expect(screen.queryByRole("dialog")).toBeNull();
+
+  cleanup();
+  render(<ComplianceFooter placement="sidebar" />);
+  expect(
+    screen.getByRole("link", { name: "粤ICP备2026188908号" }),
+  ).toBeTruthy();
+  expect(screen.getByText(/免责声明/)).toBeTruthy();
 });
 
 test("backend 403 SHOWCASE_READ_ONLY response triggers centered compliance dialog", async () => {

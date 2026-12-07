@@ -81,7 +81,11 @@ export function ShowcaseNoticeDialog() {
   );
 }
 
-export function ComplianceFooter() {
+export function ComplianceFooter({
+  placement = "bottom",
+}: {
+  placement?: "sidebar" | "bottom";
+}) {
   const { showcaseMode, icpRecord, mpsRecord, mpsCode, openNotice } =
     useShowcase();
 
@@ -93,13 +97,18 @@ export function ComplianceFooter() {
     ? `https://beian.mps.gov.cn/#/query/webSearch?code=${encodeURIComponent(mpsCode)}`
     : "https://beian.mps.gov.cn/";
 
+  const sidebar = placement === "sidebar";
+
   return (
-    <footer className={s.footer} aria-label="站点免责声明与备案信息">
-      <p className={s.disclaimer}>
+    <footer
+      className={sidebar ? s.sidebarFooter : s.footer}
+      aria-label="站点免责声明与备案信息"
+    >
+      <p className={sidebar ? s.sidebarDisclaimer : s.disclaimer}>
         免责声明：本站为个人技术项目展示站（非商业运营），仅用于求职作品演示，展示内容均为站长预置合规测试素材
         {showcaseMode ? "，依据非交互式备案要求已关闭交互功能" : ""}。
       </p>
-      <div className={s.links}>
+      <div className={sidebar ? s.sidebarLinks : s.links}>
         {icpRecord && (
           <a
             href="https://beian.miit.gov.cn/"

@@ -12,11 +12,13 @@ import (
 	"feedsystem_video_go/internal/middleware/ratelimit"
 	rediscache "feedsystem_video_go/internal/middleware/redis"
 	"feedsystem_video_go/internal/moderation"
+	"feedsystem_video_go/internal/search"
 	"feedsystem_video_go/internal/social"
 	"feedsystem_video_go/internal/upload"
 	"feedsystem_video_go/internal/video"
 	"feedsystem_video_go/internal/worker"
 	"log"
+	"reflect"
 	"strconv"
 	"time"
 
@@ -24,7 +26,34 @@ import (
 	"gorm.io/gorm"
 )
 
-func SetRouter(db *gorm.DB, cache *rediscache.Client, rmq *rabbitmq.RabbitMQ, uploads *upload.Service) *gin.Engine {
+type routerConfig struct {
+	searchEngine search.SearchEngine
+}
+
+// RouterOption configures optional dependencies on SetRouter while keeping existing callers compatible.
+type RouterOption func(*routerConfig)
+
+// WithSearchClient injects an optional Elasticsearch search engine (defaults to MySQL fallback when nil).
+func WithSearchClient(engine search.SearchEngine) RouterOption {
+	return func(rc *routerConfig) {
+		if engine == nil {
+			return
+		}
+		v := reflect.ValueOf(engine)
+		if v.Kind() == reflect.Ptr && v.IsNil() {
+			return
+		}
+		rc.searchEngine = engine
+	}
+}
+
+func SetRouter(db *gorm.DB, cache *rediscache.Client, rmq *rabbitmq.RabbitMQ, uploads *upload.Service, opts ...RouterOption) *gin.Engine {
+	var rc routerConfig
+	for _, opt := range opts {
+		if opt != nil {
+			opt(&rc)
+		}
+	}
 	r := gin.New()
 	r.Use(gin.LoggerWithFormatter(func(p gin.LogFormatterParams) string {
 		return p.TimeStamp.Format(time.RFC3339) + " " + p.Method + " " + p.Request.URL.EscapedPath() + " " + strconv.Itoa(p.StatusCode) + " " + p.Latency.String() + "\n"
@@ -52,6 +81,7 @@ func SetRouter(db *gorm.DB, cache *rediscache.Client, rmq *rabbitmq.RabbitMQ, up
 	commentLikeLimiter := limit(cache, "comment_like_write", 30, time.Minute, ratelimit.KeyByAccount)
 	commentLimiter := limit(cache, "comment_write", 10, time.Minute, ratelimit.KeyByAccount)
 	socialLimiter := limit(cache, "social_write", 20, time.Minute, ratelimit.KeyByAccount)
+	searchLimiter := limit(cache, "search_videos", 60, time.Minute, ratelimit.KeyByIP)
 
 	// account
 	accountRepository := account.NewAccountRepository(db)
@@ -225,6 +255,14 @@ func SetRouter(db *gorm.DB, cache *rediscache.Client, rmq *rabbitmq.RabbitMQ, up
 	protectedFeedGroup.Use(jwt.JWTAuth(accountRepository, cache))
 	{
 		protectedFeedGroup.POST("/listByFollowing", feedHandler.ListByFollowing)
+	}
+	// search
+	searchRepo := search.NewRepository(db)
+	searchService := search.NewService(rc.searchEngine, searchRepo, likeRepository)
+	searchHandler := search.NewHandler(searchService)
+	searchGroup := r.Group("/search")
+	{
+		searchGroup.POST("/videos", searchLimiter, jwt.SoftJWTAuth(accountRepository, cache), searchHandler.SearchVideos)
 	}
 	// message
 	messageRepo := message.NewRepository(db)

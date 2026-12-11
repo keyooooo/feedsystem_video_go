@@ -20,6 +20,13 @@ rabbitmq:
   username: admin
   password: password123
 
+elasticsearch:
+  enabled: false
+  addresses:
+    - http://elasticsearch:9200
+  index_alias: videos
+  timeout_ms: 1500
+
 observability:
   pprof:
     enabled: false

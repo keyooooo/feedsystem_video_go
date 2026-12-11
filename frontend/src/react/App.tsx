@@ -24,6 +24,7 @@ import s from "./App.module.css";
 
 const ReportStatusPage = lazy(() => import("./ReportStatusPage"));
 const ModerationPage = lazy(() => import("./ModerationPage"));
+const SearchPage = lazy(() => import("./SearchPage"));
 const UploadPage = lazy(() => import("./UploadPage"));
 const ProfilePage = lazy(() =>
   import("./SocialPages").then((m) => ({ default: m.ProfilePage })),
@@ -125,19 +126,21 @@ export default function App() {
                 new FormData(e.currentTarget).get("q") ?? "",
               ).trim();
               const params = new URLSearchParams();
-              if (following) params.set("feed", "following");
-              if (hot) params.set("feed", "hot");
               if (keyword) params.set("q", keyword);
-              navigate({ pathname: "/", search: params.toString() });
+              navigate({ pathname: "/search", search: params.toString() });
             }}
           >
             <input
               key={location.key}
               name="q"
               type="search"
-              defaultValue={home ? (query.get("q") ?? "") : ""}
-              aria-label="搜索已加载的视频"
-              placeholder="搜索"
+              defaultValue={
+                home || location.pathname === "/search"
+                  ? (query.get("q") ?? "")
+                  : ""
+              }
+              aria-label="搜索视频"
+              placeholder="搜索视频、话题或作者"
             />
             <button aria-label="搜索">
               <Search size={18} aria-hidden="true" /> <span>搜索</span>
@@ -205,6 +208,7 @@ export default function App() {
                 }
               />
               <Route path="/feed" element={<Navigate to="/" replace />} />
+              <Route path="/search" element={<SearchPage />} />
               <Route path="/reports/:id" element={<Protected><ReportStatusPage key={accountId} /></Protected>} />
               <Route path="/moderation" element={<Protected><ModerationPage key={accountId} /></Protected>} />
               <Route path="/hot" element={<FeedPage key="ranking" ranking />} />

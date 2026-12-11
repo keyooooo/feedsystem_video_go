@@ -47,6 +47,49 @@ export function demoPreview(): Plugin {
           case "/api/feed/listLikesCount":
           case "/api/feed/listByPopularity":
             return send(200, { video_list: videos, has_more: false });
+          case "/api/search/videos": {
+            try {
+              const chunks: Buffer[] = [];
+              let bytes = 0;
+              for await (const chunk of request) {
+                const data = Buffer.from(chunk);
+                bytes += data.length;
+                if (bytes > 4096) return send(413, { error: "请求过大" });
+                chunks.push(data);
+              }
+              const parsed = chunks.length
+                ? (JSON.parse(Buffer.concat(chunks).toString()) as {
+                    query?: string;
+                  })
+                : {};
+              const q = (parsed.query ?? "").trim().toLowerCase();
+              const matched = videos
+                .filter(
+                  (v) =>
+                    !q ||
+                    v.title.toLowerCase().includes(q) ||
+                    v.description.toLowerCase().includes(q) ||
+                    v.username.toLowerCase().includes(q),
+                )
+                .map((v) => ({
+                  ...v,
+                  popularity: 0,
+                  tags: ["演示"],
+                }));
+              return send(200, {
+                items: matched,
+                total: matched.length,
+                has_more: false,
+                facets: {
+                  tags: matched.length ? [{ name: "演示", count: matched.length }] : [],
+                },
+                engine: "mysql",
+                degraded: false,
+              });
+            } catch {
+              return send(400, { error: "请求格式错误" });
+            }
+          }
           case "/api/account/findByID":
             return send(200, author);
           case "/api/account/getProfile":

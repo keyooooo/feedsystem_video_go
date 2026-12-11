@@ -8,6 +8,7 @@ import (
 	rediscache "feedsystem_video_go/internal/middleware/redis"
 	"feedsystem_video_go/internal/moderation"
 	"feedsystem_video_go/internal/observability"
+	"feedsystem_video_go/internal/search"
 	"feedsystem_video_go/internal/social"
 	"feedsystem_video_go/internal/video"
 	"feedsystem_video_go/internal/worker"
@@ -148,6 +149,23 @@ func main() {
 		log.Fatal("production Worker requires Redis")
 	}
 
+	// 连接 Elasticsearch (可选，启用时同步新发布视频并定时刷新热度/点赞计数)
+	esClient, err := search.NewClient(cfg.Elasticsearch)
+	if err != nil {
+		log.Printf("Elasticsearch config error (search sync disabled): %v", err)
+		esClient = nil
+	} else if esClient != nil {
+		initCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		if err := esClient.Ping(initCtx); err != nil {
+			log.Printf("Elasticsearch not ready at worker startup (will retry on sync): %v", err)
+		} else if err := esClient.EnsureIndex(initCtx); err != nil {
+			log.Printf("Elasticsearch ensure index warning: %v", err)
+		} else {
+			log.Printf("Elasticsearch connected in worker (alias=%s)", esClient.Alias())
+		}
+		cancel()
+	}
+
 	// 连接 RabbitMQ（带重试）
 	url := "amqp://" + cfg.RabbitMQ.Username + ":" + cfg.RabbitMQ.Password + "@" + cfg.RabbitMQ.Host + ":" + strconv.Itoa(cfg.RabbitMQ.Port) + "/"
 	var conn *amqp.Connection
@@ -176,6 +194,11 @@ func main() {
 	if cache != nil {
 		if err := declarePopularityTopology(topoCh); err != nil {
 			log.Fatalf("Failed to declare popularity topology: %v", err)
+		}
+	}
+	if esClient != nil {
+		if err := mqrabbit.DeclareTopic(topoCh, worker.SearchTimelineExchange, worker.SearchIndexQueue, worker.SearchIndexBindingKey); err != nil {
+			log.Fatalf("Failed to declare search index topology: %v", err)
 		}
 	}
 	topoCh.Close()
@@ -219,6 +242,13 @@ func main() {
 		go runWorkerWithRetry(ctx, "PopularityWorker", conn, func(ch *amqp.Channel) error {
 			return worker.NewPopularityWorker(ch, cache, popularityQueue).Run(ctx)
 		})
+	}
+	if esClient != nil {
+		searchRepo := search.NewRepository(sqlDB)
+		go runWorkerWithRetry(ctx, "SearchSyncWorker", conn, func(ch *amqp.Channel) error {
+			return worker.NewSearchSyncWorker(ch, searchRepo, esClient, worker.SearchIndexQueue).Run(ctx)
+		})
+		go worker.NewCounterSyncLoop(searchRepo, esClient, 500).Run(ctx, 30*time.Second)
 	}
 
 	if production {

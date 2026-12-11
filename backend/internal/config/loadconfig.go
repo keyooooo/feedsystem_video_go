@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -14,6 +15,7 @@ type Config struct {
 	Database            DatabaseConfig      `yaml:"database"`
 	Redis               RedisConfig         `yaml:"redis"`
 	RabbitMQ            RabbitMQConfig      `yaml:"rabbitmq"`
+	Elasticsearch       ElasticsearchConfig `yaml:"elasticsearch"`
 	ObservabilityConfig ObservabilityConfig `yaml:"observability"`
 }
 
@@ -41,6 +43,15 @@ type RabbitMQConfig struct {
 	Port     int    `yaml:"port"`
 	Username string `yaml:"username"`
 	Password string `yaml:"password"`
+}
+
+type ElasticsearchConfig struct {
+	Enabled    bool     `yaml:"enabled"`
+	Addresses  []string `yaml:"addresses"`
+	Username   string   `yaml:"username"`
+	Password   string   `yaml:"password"`
+	IndexAlias string   `yaml:"index_alias"`
+	TimeoutMs  int      `yaml:"timeout_ms"`
 }
 
 type ObservabilityConfig struct {
@@ -126,6 +137,37 @@ func ApplyEnvOverrides(cfg *Config) {
 	if v := os.Getenv("RABBITMQ_PASS"); v != "" {
 		cfg.RabbitMQ.Password = v
 	}
+	if v := os.Getenv("ELASTICSEARCH_ENABLED"); v != "" {
+		if enabled, err := strconv.ParseBool(v); err == nil {
+			cfg.Elasticsearch.Enabled = enabled
+		}
+	}
+	if v := os.Getenv("ELASTICSEARCH_ADDRESSES"); v != "" {
+		parts := strings.Split(v, ",")
+		addrs := make([]string, 0, len(parts))
+		for _, p := range parts {
+			if trimmed := strings.TrimSpace(p); trimmed != "" {
+				addrs = append(addrs, trimmed)
+			}
+		}
+		if len(addrs) > 0 {
+			cfg.Elasticsearch.Addresses = addrs
+		}
+	}
+	if v := os.Getenv("ELASTICSEARCH_USERNAME"); v != "" {
+		cfg.Elasticsearch.Username = v
+	}
+	if v := os.Getenv("ELASTICSEARCH_PASSWORD"); v != "" {
+		cfg.Elasticsearch.Password = v
+	}
+	if v := os.Getenv("ELASTICSEARCH_INDEX_ALIAS"); v != "" {
+		cfg.Elasticsearch.IndexAlias = strings.TrimSpace(v)
+	}
+	if v := os.Getenv("ELASTICSEARCH_TIMEOUT_MS"); v != "" {
+		if timeoutMs, err := strconv.Atoi(v); err == nil && timeoutMs > 0 {
+			cfg.Elasticsearch.TimeoutMs = timeoutMs
+		}
+	}
 }
 
 // bool用来表示是否使用了默认配置，true表示使用了默认配置
@@ -163,6 +205,12 @@ func DefaultLocalConfig() Config {
 			Port:     5672,
 			Username: "admin",
 			Password: "password123",
+		},
+		Elasticsearch: ElasticsearchConfig{
+			Enabled:    false,
+			Addresses:  []string{"http://127.0.0.1:9200"},
+			IndexAlias: "videos",
+			TimeoutMs:  1500,
 		},
 		ObservabilityConfig: ObservabilityConfig{
 			Pprof: PprofConfig{

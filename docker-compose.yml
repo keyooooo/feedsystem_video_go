@@ -105,6 +105,12 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-123456}
       RABBITMQ_USER: ${RABBITMQ_USER:-admin}
       RABBITMQ_PASS: ${RABBITMQ_PASS:-password123}
+      ELASTICSEARCH_ENABLED: ${ELASTICSEARCH_ENABLED:-false}
+      ELASTICSEARCH_ADDRESSES: ${ELASTICSEARCH_ADDRESSES:-http://elasticsearch:9200}
+      ELASTICSEARCH_USERNAME: ${ELASTICSEARCH_USERNAME:-}
+      ELASTICSEARCH_PASSWORD: ${ELASTICSEARCH_PASSWORD:-}
+      ELASTICSEARCH_INDEX_ALIAS: ${ELASTICSEARCH_INDEX_ALIAS:-videos}
+      ELASTICSEARCH_TIMEOUT_MS: ${ELASTICSEARCH_TIMEOUT_MS:-1500}
       # Go 1.19+ 神级特性：告诉 Go Runtime 内存软上限，压测高并发时自动加速 GC 防止被 Docker OOM Kill
       GOMEMLIMIT: 240MiB
     ports:
@@ -143,6 +149,12 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-123456}
       RABBITMQ_USER: ${RABBITMQ_USER:-admin}
       RABBITMQ_PASS: ${RABBITMQ_PASS:-password123}
+      ELASTICSEARCH_ENABLED: ${ELASTICSEARCH_ENABLED:-false}
+      ELASTICSEARCH_ADDRESSES: ${ELASTICSEARCH_ADDRESSES:-http://elasticsearch:9200}
+      ELASTICSEARCH_USERNAME: ${ELASTICSEARCH_USERNAME:-}
+      ELASTICSEARCH_PASSWORD: ${ELASTICSEARCH_PASSWORD:-}
+      ELASTICSEARCH_INDEX_ALIAS: ${ELASTICSEARCH_INDEX_ALIAS:-videos}
+      ELASTICSEARCH_TIMEOUT_MS: ${ELASTICSEARCH_TIMEOUT_MS:-1500}
       GOMEMLIMIT: 160MiB
       MODERATION_AUTO_FOLD_MODE: ${MODERATION_AUTO_FOLD_MODE:-approved}
       MODERATION_MODEL: ${MODERATION_MODEL:-}
@@ -187,8 +199,51 @@ services:
       timeout: 5s
       retries: 3
 
+  elasticsearch:
+    profiles: ["search"]
+    build:
+      context: .
+      dockerfile: deploy/elasticsearch/Dockerfile
+    restart: unless-stopped
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      xpack.ml.enabled: "false"
+      ES_JAVA_OPTS: ${ES_JAVA_OPTS:--Xms384m -Xmx384m}
+    ports:
+      - "127.0.0.1:9200:9200"
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9200/_cluster/health >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+
+  kibana:
+    profiles: ["search"]
+    image: docker.elastic.co/kibana/kibana:8.17.4
+    restart: unless-stopped
+    environment:
+      ELASTICSEARCH_HOSTS: http://elasticsearch:9200
+      I18N_LOCALE: zh-CN
+    ports:
+      - "127.0.0.1:5601:5601"
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
 volumes:
   mysql_data:
   redis_data:
   rabbitmq_data:
   backend_uploads:
+  elasticsearch_data:

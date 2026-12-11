@@ -127,3 +127,56 @@ export type GetAllFollowersResponse = {
 export type GetAllVloggersResponse = {
   vloggers: Account[]
 }
+
+export type SearchSort = 'relevance' | 'latest' | 'hottest'
+
+export type HighlightSegment = {
+  text: string
+  matched: boolean
+}
+
+export type VideoHighlight = {
+  title?: HighlightSegment[]
+  description?: HighlightSegment[]
+}
+
+export type SearchVideoItem = {
+  id: number
+  author: FeedAuthor
+  title: string
+  description?: string
+  play_url: string
+  cover_url: string
+  create_time: number
+  likes_count: number
+  popularity: number
+  is_liked: boolean
+  tags: string[]
+  highlight?: VideoHighlight
+}
+
+export type TagFacet = {
+  name: string
+  count: number
+}
+
+export type SearchVideosRequest = {
+  query?: string
+  tag?: string
+  author_id?: number
+  sort?: SearchSort
+  limit?: number
+  cursor?: string
+}
+
+export type SearchVideosResponse = {
+  items: SearchVideoItem[]
+  total: number
+  has_more: boolean
+  next_cursor?: string
+  facets: {
+    tags: TagFacet[]
+  }
+  engine: 'elasticsearch' | 'mysql'
+  degraded: boolean
+}

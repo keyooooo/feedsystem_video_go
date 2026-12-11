@@ -10,7 +10,9 @@ import (
 	rabbitmq "feedsystem_video_go/internal/middleware/rabbitmq"
 	rediscache "feedsystem_video_go/internal/middleware/redis"
 	"feedsystem_video_go/internal/observability"
+	"feedsystem_video_go/internal/search"
 	"feedsystem_video_go/internal/upload"
+	"feedsystem_video_go/internal/worker"
 	"log"
 	"net/http"
 	"os"
@@ -100,6 +102,33 @@ func main() {
 		log.Fatal("production API requires Redis and RabbitMQ")
 	}
 
+	// 连接 Elasticsearch (可选，未启用或不可用时自动降级到 MySQL 搜索)
+	esClient, err := search.NewClient(cfg.Elasticsearch)
+	if err != nil {
+		log.Printf("Elasticsearch config error (MySQL search fallback): %v", err)
+		esClient = nil
+	} else if esClient != nil {
+		initCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		if err := esClient.Ping(initCtx); err != nil {
+			log.Printf("Elasticsearch not ready at startup (will fall back to MySQL until available): %v", err)
+		} else if err := esClient.EnsureIndex(initCtx); err != nil {
+			log.Printf("Elasticsearch ensure index warning: %v", err)
+		} else {
+			log.Printf("Elasticsearch connected (alias=%s)", esClient.Alias())
+		}
+		cancel()
+
+		// 当 ES 启用时，API 也幂等声明搜索同步队列，防止 API 先于 Worker 启动导致发布事件丢失
+		if rmq != nil {
+			if searchTopoCh, err := rmq.NewChannel(); err == nil {
+				if err := rabbitmq.DeclareTopic(searchTopoCh, worker.SearchTimelineExchange, worker.SearchIndexQueue, worker.SearchIndexBindingKey); err != nil {
+					log.Printf("Search index queue declare warning: %v", err)
+				}
+				searchTopoCh.Close()
+			}
+		}
+	}
+
 	// Pprof
 	pprofServer, err := observability.NewPprofServer(
 		"API",
@@ -138,7 +167,11 @@ func main() {
 			uploads.StartCleanup(context.Background())
 		}
 	}
-	r := apphttp.SetRouter(sqlDB, cache, rmq, uploads)
+	var routerOpts []apphttp.RouterOption
+	if esClient != nil {
+		routerOpts = append(routerOpts, apphttp.WithSearchClient(esClient))
+	}
+	r := apphttp.SetRouter(sqlDB, cache, rmq, uploads, routerOpts...)
 	if production {
 		r.RemoteIPHeaders = []string{"X-Forwarded-For"}
 		if err := r.SetTrustedProxies([]string{os.Getenv("APP_TRUSTED_PROXY")}); err != nil {

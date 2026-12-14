@@ -7,7 +7,7 @@
 #   docker build -f backend/Dockerfile -t feedsystem-backend:worker --target worker .
 #
 
-ARG GO_VERSION=1.26.11
+ARG GO_VERSION=1.26.12
 ARG GOPROXY=https://goproxy.cn,direct
 ARG GOSUMDB=sum.golang.google.cn
 

@@ -12,6 +12,7 @@ import (
 	"feedsystem_video_go/internal/middleware/ratelimit"
 	rediscache "feedsystem_video_go/internal/middleware/redis"
 	"feedsystem_video_go/internal/moderation"
+	"feedsystem_video_go/internal/search"
 	"feedsystem_video_go/internal/social"
 	"feedsystem_video_go/internal/upload"
 	"feedsystem_video_go/internal/video"
@@ -52,6 +53,7 @@ func SetRouter(db *gorm.DB, cache *rediscache.Client, rmq *rabbitmq.RabbitMQ, up
 	commentLikeLimiter := limit(cache, "comment_like_write", 30, time.Minute, ratelimit.KeyByAccount)
 	commentLimiter := limit(cache, "comment_write", 10, time.Minute, ratelimit.KeyByAccount)
 	socialLimiter := limit(cache, "social_write", 20, time.Minute, ratelimit.KeyByAccount)
+	searchLimiter := limit(cache, "search_videos", 60, time.Minute, ratelimit.KeyByIP)
 
 	// account
 	accountRepository := account.NewAccountRepository(db)
@@ -225,6 +227,14 @@ func SetRouter(db *gorm.DB, cache *rediscache.Client, rmq *rabbitmq.RabbitMQ, up
 	protectedFeedGroup.Use(jwt.JWTAuth(accountRepository, cache))
 	{
 		protectedFeedGroup.POST("/listByFollowing", feedHandler.ListByFollowing)
+	}
+	// search
+	searchRepo := search.NewRepository(db)
+	searchService := search.NewService(searchRepo, likeRepository)
+	searchHandler := search.NewHandler(searchService)
+	searchGroup := r.Group("/search")
+	{
+		searchGroup.POST("/videos", searchLimiter, jwt.SoftJWTAuth(accountRepository, cache), searchHandler.SearchVideos)
 	}
 	// message
 	messageRepo := message.NewRepository(db)

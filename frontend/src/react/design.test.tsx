@@ -20,5 +20,5 @@ it("exposes the navigation and account entrances and marks the active page", () 
   ])
     expect(html).toContain(name);
   expect(html).toMatch(/aria-current="page"[^>]*href="\/hot"/);
-  expect(html).toContain("搜索已加载的视频");
+  expect(html).toContain("搜索视频");
 });

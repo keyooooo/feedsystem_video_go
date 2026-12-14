@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-FROM golang:1.26.11 AS gosu
+FROM golang:1.26.12 AS gosu
 ENV CGO_ENABLED=0 GOBIN=/out
 # Rebuild the upstream entrypoint helper with the release Go toolchain.
 RUN go install -trimpath github.com/tianon/gosu@6456aaa0f3c854d199d0f037f068eb97515b7513

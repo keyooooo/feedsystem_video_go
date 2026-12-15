@@ -178,6 +178,19 @@
   white-space: nowrap;
 }
 
+.mpsLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.mpsBadge {
+  width: 14px;
+  height: 16px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
 .filingLink:hover {
   color: #5eead4;
   text-decoration: underline;

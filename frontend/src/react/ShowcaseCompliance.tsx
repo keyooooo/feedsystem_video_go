@@ -4,6 +4,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { ShieldAlert, X } from "lucide-react";
 import { useStore } from "zustand";
 import { showcaseStore } from "../session/showcase";
+import mpsBadge from "./mps-badge.png";
 import s from "./ShowcaseCompliance.module.css";
 
 export const useShowcase = () => useStore(showcaseStore);
@@ -124,9 +125,17 @@ export function ComplianceFooter({
             href={mpsHref}
             target="_blank"
             rel="noopener noreferrer"
-            className={s.filingLink}
+            className={`${s.filingLink} ${s.mpsLink}`}
           >
-            {mpsRecord}
+            <img
+              src={mpsBadge}
+              alt=""
+              aria-hidden="true"
+              className={s.mpsBadge}
+              width={14}
+              height={16}
+            />
+            <span>{mpsRecord}</span>
           </a>
         )}
         {showcaseMode && (

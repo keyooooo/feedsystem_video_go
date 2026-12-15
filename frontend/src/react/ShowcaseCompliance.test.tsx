@@ -44,8 +44,8 @@ test("footer displays disclaimer, ICP link, and opens centered notice modal", ()
   showcaseStore.getState().resetForTest({
     showcaseMode: true,
     icpRecord: "粤ICP备2026188908号",
-    mpsRecord: "粤公网安备 44010002000001号",
-    mpsCode: "44010002000001",
+    mpsRecord: "粤公网安备44088102000295号",
+    mpsCode: "44088102000295",
   });
 
   render(
@@ -60,9 +60,12 @@ test("footer displays disclaimer, ICP link, and opens centered notice modal", ()
   expect(icpLink.getAttribute("target")).toBe("_blank");
 
   const mpsLink = screen.getByRole("link", {
-    name: "粤公网安备 44010002000001号",
+    name: "粤公网安备44088102000295号",
   });
-  expect(mpsLink.getAttribute("href")).toContain("code=44010002000001");
+  expect(mpsLink.getAttribute("href")).toBe(
+    "https://beian.mps.gov.cn/#/query/webSearch?code=44088102000295",
+  );
+  expect(mpsLink.querySelector("img")).toBeTruthy();
 
   expect(screen.getByText(/免责声明/)).toBeTruthy();
   expect(screen.queryByRole("dialog")).toBeNull();
